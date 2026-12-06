@@ -57,76 +57,43 @@ jobs:
         with:
           subject-name: ghcr.io/horwitzadam880/forensic_run_two
           subject-digest: ${{ steps.build-image.outputs.digest }}
-  # # run-scraper:
-  #   runs-on: ubuntu-latest
-  #   needs: build-and-push-image
-  #   permissions:
-  #     contents: read
-  #     id-token: write # Required for Sigstore attestation
-  #     attestations: write # Required for saving Sigstore provenance data
-  #     packages: read # Required to pull your private container image
-  #   env:
-  #     CONTAINER_DIGEST: ${{ needs.build-and-push-image.outputs.image_digest }}
+  launch-vm:
+    needs: build-and-push-image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4 # Needed so bootstrap.sh is present on the runner
 
-  #   steps:
-  #     - name: Checkout repository
-  #       uses: actions/checkout@v4
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/999211356122/locations/global/workloadIdentityPools/github-actions-pool/providers/github-oidc-provider
+          service_account: github-vm-deployer@https://gserviceaccount.com
 
-  #     - name: Log in to GitHub Container Registry
-  #       uses: docker/login-action@v3
-  #       with:
-  #         registry: ghcr.io
-  #         username: ${{ github.actor }}
-  #         password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
 
-  #     - name: Pull explicit image
-  #       run: docker pull ghcr.io/horwitzadam880/media_integrity@${{ needs.build-and-push-image.outputs.image_digest }}
+      - name: Launch Ephemeral Forensic Capture VM
+        run: |
+          VM_NAME="forensic-vm-${{ github.run_id }}"
+          gcloud compute instances create "$VM_NAME" \
+            --project="hopeful-text-494620-c1" \
+            --zone="us-central1-a" \
+            --machine-type="e2-standard-4" \
+            --subnet="forensic-subnet" \
+            --no-address \
+            --tags="iap-rdp" \
+            --service-account="forensic-vm-runner@https://gserviceaccount.com" \
+            --scopes="cloud-platform" \
+            --image-family="ubuntu-2404-lts-amd64" \
+            --image-project="ubuntu-os-cloud" \
+            --shielded-secure-boot \
+            --shielded-vtpm \
+            --shielded-integrity-monitoring \
+            --metadata="container-image=ghcr.io/${{ github.repository }}@${{ needs.build.outputs.digest }},media-bucket=brock_footage_forensic_artifacts,worm-bucket=auditd-worm-bucket" \
+            --metadata-from-file="startup-script=infra/bootstrap.sh"
 
-  #     # 👇 FIXED NETWORKING: Programmatically instantiates your isolated forensic bridge network
-  #     - name: Create Forensic Bridge Network
-  #       run: docker network create --driver bridge secure_forensics_net
-
-  #     - name: Create output dir
-  #       run: |
-  #         mkdir -p output
-  #         touch output/manifest.json
-
-  #     # 👇 FOREGROUND EXECUTION: This blocks the terminal naturally until the scraper finishes.
-  #     # No file copies or CID files are required; the volume mirror handles the file handover.
-  #     - name: Run Forensic Scraper Container
-  #       env:
-  #         GDRIVE_CONTAINER_ENV: ${{ secrets.GDRIVE_KEY }}
-  #         DROPBOX_CONTAINER_ENV: ${{ secrets.DROPBOX_KEY }}
-  #       run: |
-  #         docker run --name scraper-container \
-  #            -t \
-  #           --init \
-  #           -w /forensic_scraper \
-  #           --network secure_forensics_net \
-  #           -e GDRIVE_KEY="$GDRIVE_CONTAINER_ENV" \
-  #           -e DROPBOX_KEY="$DROPBOX_CONTAINER_ENV" \
-  #           --cap-add=NET_ADMIN --cap-add=NET_RAW \
-  #           ghcr.io/horwitzadam880/media_integrity@${{ needs.build-and-push-image.outputs.image_digest }}
-
-  #     - name: Copy manifest from container to host
-  #       run: |
-  #         mkdir -p ${{ github.workspace }}/output
-  #         docker cp scraper-container:/forensic_scraper/output/manifest.json ${{ github.workspace }}/output/manifest.json
-
-  #     # 🔄 FIXED USE CASE: Pure cryptographic signing of the program's output data
-  #     - name: Cryptographically Sign Evidence Manifest Data
-  #       uses: sigstore/gh-action-sigstore-python@v3.5.0 # ◄ latest Official Sigstore file data signer
-  #       with:
-  #         inputs: output/manifest.json
-
-  #     # Securely uploads the metadata file
-  #     - name: Upload Court Evidence Metadata
-  #       uses: actions/upload-artifact@v4
-  #       with:
-  #         name: forensic-scraper-run-${{ github.sha }}
-  #         path: |
-  #           output/manifest.json
-  #           output/manifest.json.sigstore.json
-
-  #     - name: Run verification tests
-  #       run: npm run test:run
+          echo "### VM Provisioned" >> $GITHUB_STEP_SUMMARY
+          echo "Connect via IAP: \`gcloud compute start-iap-tunnel $VM_NAME 3389 --local-host-port=localhost:13389 --zone=us-central1-a --project=hopeful-text-494620-c1\`" >> $GITHUB_STEP_SUMMARY
