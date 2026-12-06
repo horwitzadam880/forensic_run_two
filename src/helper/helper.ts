@@ -1,6 +1,8 @@
 import { exec, execSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, promises as fs } from "node:fs";
+import { stdin as input, stdout as output } from "node:process";
+import * as readline from "node:readline/promises";
 import { pipeline } from "node:stream/promises";
 import os from "os";
 import path from "path";
@@ -51,7 +53,7 @@ export async function compressChromeContext() {
 
 export async function copySSLKeylogFile() {
   await execAsync(
-    `cp ${rootOutputDir}/ssl_keys.log ${rootOutputDir}/ssl_keys.log.bak`,
+    `cp ${rootOutputDir}/container_ssl_keys.log ${rootOutputDir}/container_ssl_keys.log.bak`,
   );
 }
 
@@ -79,6 +81,17 @@ export async function getFileHash(filePath: string): Promise<string> {
     console.error(`Hash calculation failed for ${filePath}:`, err);
     throw err;
   }
+}
+
+export async function getInput(prompt: string) {
+  const rl = readline.createInterface({ input, output });
+
+  const answer = await rl.question(prompt);
+
+  // Always close the interface so the Node process can exit
+  rl.close();
+
+  return answer;
 }
 
 export function parseAudioTracks(text: string): AudioTrack[] {
@@ -216,16 +229,24 @@ export async function processMedia(
   ];
 
   const extractLipSyncingArgs = [
-  "-loglevel", "debug",
-  "-ss", "00:35:43",          
-  "-i", finalCombinedPath,
-  "-t", "4",
-  "-c:v", "libx264",               
-  "-crf", "18", 
-  "-c:a", "aac",
-  "-map_metadata", "0",      
-  path.join(mediaDir, "leona.mp4"),
-];
+    "-loglevel",
+    "debug",
+    "-ss",
+    "00:35:43",
+    "-i",
+    finalCombinedPath,
+    "-t",
+    "4",
+    "-c:v",
+    "libx264",
+    "-crf",
+    "18",
+    "-c:a",
+    "aac",
+    "-map_metadata",
+    "0",
+    path.join(mediaDir, "leona.mp4"),
+  ];
 
   try {
     console.log("Starting master multi-track download pass...");
@@ -240,7 +261,9 @@ export async function processMedia(
     console.log("Extracting isolated audio track 2...");
     await runFFmpeg(extractAudio2Args, logFilePath);
 
-    console.log("Extracting partial 'what should i charge him with?' segment...");
+    console.log(
+      "Extracting partial 'what should i charge him with?' segment...",
+    );
     await runFFmpeg(extractLipSyncingArgs, logFilePath);
 
     console.log("All forensic processing stages completed successfully.");
@@ -258,6 +281,12 @@ export function randomPause(min: number, max: number): number {
   // Formula to get a random integer between min and max (inclusive)
   const ms = Math.floor(Math.random() * (max - min + 1)) + min;
   return ms;
+}
+
+export async function sha256File(filePath: string): Promise<string> {
+  const hash = createHash("sha256");
+  await pipeline(createReadStream(filePath), hash);
+  return hash.digest("hex");
 }
 
 export function startTCPDump(rootOutputDir: string): {

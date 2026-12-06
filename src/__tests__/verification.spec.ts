@@ -51,7 +51,7 @@ describe("manifest.json", () => {
     expect(result.stderr).toContain("OK: output/manifest.json");
   });
 
-  it("should contain the correct hashed link password", () => {
+  it("should contain the correct hashed link password", async () => {
     const outputDir = path.resolve("output");
     const manifest = JSON.parse(
       await readFile(path.join(outputDir, "manifest.json"), "utf8"),
