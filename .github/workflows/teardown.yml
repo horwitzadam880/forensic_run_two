@@ -1,0 +1,39 @@
+name: Teardown Forensic VMs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  destroy-vms:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/999211356122/locations/global/workloadIdentityPools/github-actions-pool/providers/github-oidc-provider
+          service_account: github-vm-deployer@https://gserviceaccount.com
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Delete All Forensic VMs
+        run: |
+          VMS=$(gcloud compute instances list \
+            --project="hopeful-text-494620-c1" \
+            --filter="name~'^forensic-vm-'" \
+            --format="value(name)")
+
+          if [ -z "$VMS" ]; then
+            echo "No forensic VMs found."
+            exit 0
+          fi
+
+          echo "Deleting VMs: $VMS"
+          gcloud compute instances delete $VMS \
+            --zone="us-central1-a" \
+            --project="hopeful-text-494620-c1" \
+            --quiet
