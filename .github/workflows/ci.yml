@@ -72,7 +72,7 @@ jobs:
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: projects/999211356122/locations/global/workloadIdentityPools/github-actions-pool/providers/github-oidc-provider
-          service_account: github-vm-deployer@${{GCP_PROJECT_ID}}.gserviceaccount.com
+          service_account: github-vm-deployer@${{env.GCP_PROJECT_ID}}.gserviceaccount.com
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
@@ -87,7 +87,7 @@ jobs:
             --subnet="forensic-subnet" \
             --no-address \
             --tags="iap-rdp" \
-            --service-account="forensic-vm-runner@${{GCP_PROJECT_ID}}.iam.gserviceaccount.com" \
+            --service-account="forensic-vm-runner@${{env.GCP_PROJECT_ID}}.iam.gserviceaccount.com" \
             --scopes="cloud-platform" \
             --image-family="ubuntu-2404-lts-amd64" \
             --image-project="ubuntu-os-cloud" \
