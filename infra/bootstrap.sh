@@ -36,8 +36,8 @@ mkdir -p "$CAPTURE_DIR" "$PROFILE_DIR" "$CONTAINER_OUTPUT_DIR"
 chown -R "${RDP_USER}:${RDP_USER}" "/home/${RDP_USER}"
 
 # setup openvpn
-VPN_USER="5KS4wQTnJ8KBXEPU"
-VPN_PASS="jSntuNFE7nvJmfJ5n8eSzhA8rRi37oXt"
+# VPN_USER="5KS4wQTnJ8KBXEPU"
+# VPN_PASS="jSntuNFE7nvJmfJ5n8eSzhA8rRi37oXt"
 printf '%s\n%s\n' "$VPN_USER" "$VPN_PASS" > /etc/openvpn/client/auth.txt
 
 chmod 600 /etc/openvpn/client/auth.txt
@@ -180,6 +180,8 @@ systemctl enable --now openvpn-client@vpn
 
 # Setup google ops agent
 
+curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg | sudo gpg --dearmor --yes -o /etc/apt/trusted.gpg.d/google-cloud-ops-agent.gpg
+
 curl -sSO https://dl.google.com/cloudagents/add-google-cloud-ops-agent-repo.sh
 sudo bash add-google-cloud-ops-agent-repo.sh --also-install
 
@@ -277,37 +279,37 @@ auditctl -l | grep -E "capture_files|audit_tamper"
 
 # screen recording 
 
-cat <<'RECORDER' > /usr/local/bin/start-screen-rec.sh
-#!/usr/bin/env bash
-mkdir -p /home/capture/vm_output/screen_recording
-TS=$(date -u +"%Y%m%dT%H%M%SZ")
-RES=$(xdpyinfo | awk '/dimensions:/ {print $2}')
+# cat <<'RECORDER' > /usr/local/bin/start-screen-rec.sh
+# #!/usr/bin/env bash
+# mkdir -p /home/capture/vm_output/screen_recording
+# TS=$(date -u +"%Y%m%dT%H%M%SZ")
+# RES=$(xdpyinfo | awk '/dimensions:/ {print $2}')
 
-# Log every X11 keypress, mouse click, and cursor coordinate with UTC timestamps
-xinput test-xi2 --root | gawk '{ print strftime("%Y-%m-%dT%H:%M:%S%z"), $0; fflush(); }' \
-  > "/home/capture/vm_output/screen_recording/x11_input_${TS}.log" 2>&1 &
+# # Log every X11 keypress, mouse click, and cursor coordinate with UTC timestamps
+# xinput test-xi2 --root | gawk '{ print strftime("%Y-%m-%dT%H:%M:%S%z"), $0; fflush(); }' \
+#   > "/home/capture/vm_output/screen_recording/x11_input_${TS}.log" 2>&1 &
 
-# Record entire RDP desktop at its exact active resolution
-exec ffmpeg -y \
-  -video_size "${RES:-1920x1080}" \
-  -framerate 15 \
-  -f x11grab \
-  -i "${DISPLAY:-:10.0}" \
-  -c:v libx264 -preset ultrafast -crf 23 \
-  "/home/capture/vm_output/screen_recording/screen_${TS}.mkv" \
-  > "/home/capture/vm_output/screen_recording/ffmpeg_${TS}.log" 2>&1
-RECORDER
-chmod +x /usr/local/bin/start-screen-rec.sh
+# # Record entire RDP desktop at its exact active resolution
+# exec ffmpeg -y \
+#   -video_size "${RES:-1920x1080}" \
+#   -framerate 15 \
+#   -f x11grab \
+#   -i "${DISPLAY:-:10.0}" \
+#   -c:v libx264 -preset ultrafast -crf 23 \
+#   "/home/capture/vm_output/screen_recording/screen_${TS}.mkv" \
+#   > "/home/capture/vm_output/screen_recording/ffmpeg_${TS}.log" 2>&1
+# RECORDER
+# chmod +x /usr/local/bin/start-screen-rec.sh
 
-cat <<'DESKTOP' > /etc/xdg/autostart/screen-recorder.desktop
-[Desktop Entry]
-Type=Application
-Name=Forensic Screen & Input Recorder
-Exec=/usr/local/bin/start-screen-rec.sh
-Hidden=false
-NoDisplay=false
-X-GNOME-Autostart-enabled=true
-DESKTOP
+# cat <<'DESKTOP' > /etc/xdg/autostart/screen-recorder.desktop
+# [Desktop Entry]
+# Type=Application
+# Name=Forensic Screen & Input Recorder
+# Exec=/usr/local/bin/start-screen-rec.sh
+# Hidden=false
+# NoDisplay=false
+# X-GNOME-Autostart-enabled=true
+# DESKTOP
 
 # browser set up
 
