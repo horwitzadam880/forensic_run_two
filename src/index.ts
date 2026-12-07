@@ -355,7 +355,7 @@ async function main() {
       "ffmpeg-log.txt": ffmpegLogHash,
       "ffmpeg-mapped-response-bodies.json": ffmpegMappedResBodiesHash,
       "final_combined.mp4": finalVideoCombinedHash,
-      // "network_capture.pcap": networkCaptureHash,
+      "network_capture.pcap": networkCaptureHash,
       "screenshot1.png": screenshot1Hash,
       // "tcpdump_console.log": tcpdump_consoleLogHash,
       "trace.zip": traceHash,
