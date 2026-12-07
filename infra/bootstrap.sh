@@ -179,31 +179,6 @@ timedatectl set-timezone Europe/Amsterdam
 systemctl enable --now openvpn-client@vpn
 
 # Setup google ops agent
-export PROJECT_NUMBER="999211356122"
-export PROJECT_ID="hopeful-text-494620-c1"
-export LOG_BUCKET="auditd-worm-logs-dev2"
-export LOCATION="us-central1"
-export RETENTION_DAYS=1
-
-# 1. Create the custom log bucket
-gcloud logging buckets create "$LOG_BUCKET" \
-  --location="$LOCATION" \
-  --retention-days="$RETENTION_DAYS" \
-  --project="$PROJECT_ID"
-
-# 2. Permanently lock it (irreversible)
-gcloud logging buckets update "$LOG_BUCKET" \
-  --location="$LOCATION" \
-  --locked \
-  --project="$PROJECT_ID"
-
-# principalSet://storage.googleapis.com/projects/${PROJECT_NUMBER}/locations/${LOCATION}/buckets/${LOG_BUCKET} \
-
-# 3. Route auditd_raw logs into the locked bucket
-gcloud logging sinks create auditd-raw-to-locked-bucket \
-  "storage.googleapis.com/projects/${PROJECT_NUMBER}/locations/${LOCATION}/buckets/${LOG_BUCKET}" \
-  --log-filter='logName:"logs/auditd_raw"' \
-  --project="$PROJECT_ID"
 
 curl -sSO https://dl.google.com/cloudagents/add-google-cloud-ops-agent-repo.sh
 sudo bash add-google-cloud-ops-agent-repo.sh --also-install
