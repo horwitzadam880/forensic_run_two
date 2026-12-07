@@ -3,73 +3,53 @@ import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import * as http from "node:http";
 import path from "node:path";
-import { type APIResponse, chromium, devices } from "playwright";
+import { type APIResponse, chromium } from "playwright";
 import { lastValueFrom, ReplaySubject, throwError } from "rxjs";
 import { filter, take, timeout, toArray } from "rxjs/operators";
-import { fileURLToPath } from "url";
 
 import {
-  compressChromeContext,
   copySSLKeylogFile,
   createOutputFolders,
   getDropboxMetadata,
   getExternalIPAddress,
   getFileHash,
-  hashDirectory,
+  getInput,
   parseAudioTracks,
   parseVariantStreams,
   processMedia,
-  randomPause,
-  startTCPDump,
+  // startTCPDump,
   unescapeUrl,
   uploadToGCS,
 } from "./helper/helper.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-const BROCK_FOOTAGE_URL = // actual
-  "https://www.dropbox.com/scl/fo/6ocr0u3dycntll5x48l7r/AIAaU5i5mz1h6r9SUyYy-qc?rlkey=esjo4eve600tspyws41yrsloo&st=8z7bcsr9&dl=0";
+const BROCK_FOOTAGE_URL = await getInput("Enter target URL: ");
 
 console.log("BROCK_FOOTAGE_URL: ", BROCK_FOOTAGE_URL);
 
 //@eslint-disable-next-line
 
-const rawLinkPassword = process.env.DROPBOX_LINK_PASSWORD ?? "";
+const rawLinkPassword = await getInput("Enter link password: ");
 
 const linkPasswordHash = crypto
   .createHash("sha256")
   .update(rawLinkPassword)
   .digest("hex");
 
-process.env.SSLKEYLOGFILE = "/forensic_scraper/output/ssl_keys.log";
+console.log("linkPasswordHash [sha256]: ", linkPasswordHash);
+
+process.env.SSLKEYLOGFILE = "/forensic_scraper/output/container_ssl_keys.log";
 
 async function main() {
   await createOutputFolders();
 
   const rootOutputDir = path.join(process.cwd(), "output");
 
-  const { kill: stopTCPDump } = startTCPDump(rootOutputDir);
+  // const { kill: stopTCPDump } = startTCPDump(rootOutputDir);
 
-  const browser = await chromium.launch();
+  const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
+  const [context] = browser.contexts();
 
-  const userDataDir = path.resolve(
-    __dirname,
-    "../output/chrome-persistent-context",
-  );
-
-  // Create context with HAR recording BEFORE creating page
-  const context = await chromium.launchPersistentContext(userDataDir, {
-    ...devices["Desktop Chrome"],
-    args: [
-      "--headless=new", // Mandatory for extension support in headless mode
-    ],
-    channel: "chromium",
-    headless: true, // Use '--headless=new' via args for extensions
-    recordHar: {
-      content: "attach",
-      path: path.join(rootOutputDir, "recordings", "brock-footage.har"),
-    },
-  });
+  await context.tracing.start({ screenshots: true, snapshots: true });
 
   await context.route("**/*", (route) => {
     const url = route.request().url();
@@ -201,70 +181,10 @@ async function main() {
 
   console.log("Screenshot1 Hash:", screenshot1Hash, "\n");
 
-  //Login now
-
-  const passwordInput = page.locator("#shared-link-password");
-  const submitButton = page.getByTestId("shared-link-password-button");
-
-  await passwordInput.waitFor({ state: "visible" });
-
-  await page.waitForTimeout(randomPause(1, 3));
-
-  await passwordInput.click();
-
-  await page.waitForTimeout(randomPause(2, 5));
-
-  await passwordInput.pressSequentially(rawLinkPassword, { delay: 100 });
-  
-  await page.waitForTimeout(randomPause(1, 2));
-
-  await submitButton.click();
-
-  const gridLink = page.getByTestId("grid-link");
-  await gridLink.waitFor({ state: "visible", timeout: 15000 });
-
-  const screenshot2 = await page.screenshot({
-    path: path.join(rootOutputDir, "screenshot2.png"),
-  });
-
-  const screenshot2Hash = crypto
-    .createHash("sha256")
-    .update(screenshot2)
-    .digest("hex");
-
-  console.log("Screenshot2 Hash:", screenshot2Hash, "\n");
-
-  const declineCookiesBtn = page.locator("#decline_cookies_button");
-
-  await declineCookiesBtn
-    .waitFor({ state: "visible", timeout: 5000 })
-    .catch(() => {
-      console.log("Cookie banner did not appear, moving on.");
-    });
-
-  await page.waitForTimeout(randomPause(1, 3));
-
-  await declineCookiesBtn.click();
-
-  await page.waitForTimeout(randomPause(1, 4));
-
-  await gridLink.click();
-
   // Wait for video element to exist
   console.log("Waiting for video element to exist\n");
 
   await page.waitForSelector("video", { timeout: 30000 });
-
-  const screenshot3 = await page.screenshot({
-    path: path.join(rootOutputDir, "screenshot3.png"),
-  });
-
-  const screenshot3Hash = crypto
-    .createHash("sha256")
-    .update(screenshot3)
-    .digest("hex");
-
-  console.log("Screenshot3 Hash:", screenshot3Hash, "\n");
 
   const m3u8$ = response$.pipe(
     filter(
@@ -296,7 +216,7 @@ async function main() {
   // Usage: select by resolution or name
   const streams = parseVariantStreams(m3u8Responses[0].text);
 
-  const hd1152_864 = streams.find((s) => s.resolution === "1152x864"); // 1152x864 (actual) -- 720x576 (test)
+  const hd1152_864 = streams.find((s) => s.resolution === "720x576"); // 1152x864 (actual) -- 720x576 (test)
 
   console.log(
     "Video stream playlist: ",
@@ -309,7 +229,7 @@ async function main() {
 
   // Select Track 2 from 128k
   const track2 = audioTracks.find(
-    (t) => t.name === "Track 2" && t.bitrate === 128, // 2 (actual) -- 1 (test)
+    (t) => t.name === "Track 1" && t.bitrate === 128, // 2 (actual) -- 1 (test)
   );
 
   // Select Track 1 from 192k
@@ -343,16 +263,22 @@ async function main() {
 
   console.log("Media Files Download Finished!");
 
+  await context.tracing.stop({ path: path.join(rootOutputDir, "trace.zip") });
+
   // MUST close context to flush HAR to disk
   await context.close();
 
   await browser.close();
 
-  await stopTCPDump();
+  // await stopTCPDump();
 
-  await compressChromeContext();
+  await getInput(
+    "Finish screen recording on VM host, then press any key to continue...",
+  );
 
   console.log("Hashing files...");
+
+  const traceHash = await getFileHash(path.join(rootOutputDir, "trace.zip"));
 
   const track1Hash = await getFileHash(
     path.join(rootOutputDir, "media", "audio_track1.m4a"),
@@ -370,10 +296,6 @@ async function main() {
     path.join(rootOutputDir, "media", "final_combined.mp4"),
   );
 
-  const leonaVideoHash = await getFileHash(
-    path.join(rootOutputDir, "media", "leona.mp4"),
-  );
-
   const ffmpegLogHash = await getFileHash(
     path.join(rootOutputDir, "ffmpeg-log.txt"),
   );
@@ -386,46 +308,15 @@ async function main() {
     path.join(rootOutputDir, "network_capture.pcap"),
   );
 
-  const tcpdump_consoleLogHash = await getFileHash(
-    path.join(rootOutputDir, "tcpdump_console.log"),
-  );
+  // const tcpdump_consoleLogHash = await getFileHash(
+  //   path.join(rootOutputDir, "tcpdump_console.log"),
+  // );
 
   const sslKeysLogHash = await getFileHash(
-    path.join(rootOutputDir, "ssl_keys.log"),
+    path.join(rootOutputDir, "container_ssl_keys.log"),
   );
 
   await copySSLKeylogFile();
-
-  const chromeContextHash = await getFileHash(
-    path.join(rootOutputDir, "chrome-persistent-context.tar.gz"),
-  );
-
-  const harHash = await getFileHash(
-    path.join(rootOutputDir, "recordings", "brock-footage.har"),
-  );
-
-  // Build HAR attachments manifest
-  const harAttachmentsHashes = await hashDirectory(
-    path.join(rootOutputDir, "recordings"),
-  );
-
-  writeFileSync(
-    path.join(rootOutputDir, "brock-har-attachments-manifest.json"),
-    JSON.stringify(
-      {
-        files: harAttachmentsHashes,
-        name: "brock-har-attachments-manifest.json",
-      },
-      null,
-      2,
-    ),
-  );
-
-  const harAttachmentsManifestHash = await getFileHash(
-    path.join(rootOutputDir, "brock-har-attachments-manifest.json"),
-  );
-
-  console.log("HAR attachments Manifest: ", harAttachmentsManifestHash);
 
   //Build ffmpeg mapped response bodies
   writeFileSync(
@@ -440,6 +331,7 @@ async function main() {
   const dropboxMetadata = await getDropboxMetadata(
     BROCK_FOOTAGE_URL,
     process.env.DROPBOX_KEY ?? "",
+    process.env.DROPBOX_LINK_PASSWORD ?? "",
   );
 
   writeFileSync(
@@ -457,20 +349,15 @@ async function main() {
     files: {
       "audio_track1.m4a": track1Hash,
       "audio_track2.m4a": track2Hash,
-      "brock-footage.har": harHash,
-      "brock-har-attachments-manifest.json": harAttachmentsManifestHash,
-      "chrome-persistent-context.tar.gz": chromeContextHash,
+      "container_ssl_keys.log.bak": sslKeysLogHash,
       "dropbox-metadata.json": dropboxMetadataHash,
       "ffmpeg-log.txt": ffmpegLogHash,
       "ffmpeg-mapped-response-bodies.json": ffmpegMappedResBodiesHash,
       "final_combined.mp4": finalVideoCombinedHash,
-      "leona.mp4": leonaVideoHash,
       "network_capture.pcap": networkCaptureHash,
       "screenshot1.png": screenshot1Hash,
-      "screenshot2.png": screenshot2Hash,
-      "screenshot3.png": screenshot3Hash,
-      "ssl_keys.log.bak": sslKeysLogHash,
-      "tcpdump_console.log": tcpdump_consoleLogHash,
+      // "tcpdump_console.log": tcpdump_consoleLogHash,
+      "trace.zip": traceHash,
       "video_only.mp4": videoHash,
     },
     hashedLinkPassword: linkPasswordHash,
@@ -483,7 +370,7 @@ async function main() {
   writeFileSync(path.join(rootOutputDir, "manifest.json"), manifestString);
 
   const manifestHash = createHash("sha256")
-    .update(manifestString) // hash the string you wrote
+    .update(manifestString)
     .digest("hex");
 
   await uploadToGCS().catch((err: unknown) => {

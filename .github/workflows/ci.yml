@@ -1,0 +1,106 @@
+name: CI
+env:
+  GCP_PROJECT_ID: "hopeful-text-494620-c1"
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+  attestations: write
+
+jobs:
+  build-and-push-image:
+    runs-on: ubuntu-latest
+    outputs:
+      image_digest: ${{ steps.build-image.outputs.digest }}
+    steps:
+      # Pull your source code into the GitHub runner workspace
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Set up Buildx (Advanced Docker engine feature that enables caching)
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # Log in to the GitHub Container Registry using built-in credentials
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }} # GitHub automatically creates a special, temporary credential called secrets.GITHUB_TOKEN every single time a workflow starts up
+
+      # Build the image from your Dockerfile and push it to GHCR
+      - name: Build and Push Docker Image
+        id: build-image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/horwitzadam880/forensic_run_two:${{ github.sha }}
+            ghcr.io/horwitzadam880/forensic_run_two:latest
+          # This automatically grabs the commit timestamp and passes it as a build arg
+          build-args: |
+            SOURCE_DATE_EPOCH=${{ fromJSON(github.event.inputs.source_date_epoch || 'null') || github.event.repository.pushed_at || 0 }}
+
+          # These cache lines drastically reduce your workflow build times on subsequent runs
+          cache-from: type=gha # Before I waste time building anything, let me check GitHub's cache to see if these exact Dockerfile layers were already built in a previous run. If they match, I'll instantly download them instead of compiling them again
+          cache-to: type=gha,mode=max # Once the build finishes, export and upload every single layer—including the deep, intermediate build stages (mode=max)—back to GitHub's storage so the next pipeline run can use them.
+
+      # New Step: Generate Build Provenance for the Container Image using its exact hash
+      - name: Attest Built Docker Container Image
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ghcr.io/horwitzadam880/forensic_run_two
+          subject-digest: ${{ steps.build-image.outputs.digest }}
+  launch-vm:
+    # needs: build-and-push-image
+    env:
+      VPN_USER: ${{secrets.VPN_USER}}
+      VPN_PASS: ${{secrets.VPN_PASS}}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4 # Needed so bootstrap.sh is present on the runner
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/999211356122/locations/global/workloadIdentityPools/github-actions-pool/providers/github-oidc-provider
+          service_account: github-vm-deployer@${{env.GCP_PROJECT_ID}}.iam.gserviceaccount.com
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Launch Ephemeral Forensic Capture VM
+        run: |
+          VM_NAME="forensic-vm-${{ github.run_id }}"
+          gcloud compute instances create "$VM_NAME" \
+            --boot-disk-size="100GB" \
+            --boot-disk-type="pd-ssd" \
+            --project="hopeful-text-494620-c1" \
+            --zone="us-central1-a" \
+            --machine-type="e2-standard-4" \
+            --subnet="forensic-subnet" \
+            --no-address \
+            --tags="iap-rdp" \
+            --service-account="forensic-vm-runner@${{env.GCP_PROJECT_ID}}.iam.gserviceaccount.com" \
+            --scopes="cloud-platform" \
+            --image-family="ubuntu-2404-lts-amd64" \
+            --image-project="ubuntu-os-cloud" \
+            --shielded-secure-boot \
+            --shielded-vtpm \
+            --shielded-integrity-monitoring \
+            --metadata="container-image=ghcr.io/${{ github.repository }}@${{ needs.build.outputs.digest }},media-bucket=brock_footage_forensic_artifacts,worm-bucket=auditd-worm-bucket" \
+            --metadata-from-file="startup-script=infra/bootstrap.sh"
+
+          echo "### VM Provisioned" >> $GITHUB_STEP_SUMMARY
+          echo "Connect via IAP: \`gcloud compute start-iap-tunnel $VM_NAME 3389 --local-host-port=localhost:13389 --zone=us-central1-a --project=hopeful-text-494620-c1\`" >> $GITHUB_STEP_SUMMARY
