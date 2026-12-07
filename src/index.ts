@@ -18,18 +18,19 @@ import {
   parseAudioTracks,
   parseVariantStreams,
   processMedia,
+  startTCPDump,
   // startTCPDump,
   unescapeUrl,
   uploadToGCS,
 } from "./helper/helper.js";
 
-const BROCK_FOOTAGE_URL = await getInput("Enter target URL: ");
+const BROCK_FOOTAGE_URL = await getInput("\nEnter target URL: ");
 
 console.log("BROCK_FOOTAGE_URL: ", BROCK_FOOTAGE_URL);
 
 //@eslint-disable-next-line
 
-const rawLinkPassword = await getInput("Enter link password: ");
+const rawLinkPassword = await getInput("\nEnter link password: ");
 
 const linkPasswordHash = crypto
   .createHash("sha256")
@@ -45,7 +46,7 @@ async function main() {
 
   const rootOutputDir = path.join(process.cwd(), "output");
 
-  // const { kill: stopTCPDump } = startTCPDump(rootOutputDir);
+  const { kill: stopTCPDump } = startTCPDump(rootOutputDir);
 
   const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
   const [context] = browser.contexts();
@@ -271,7 +272,7 @@ async function main() {
 
   await browser.close();
 
-  // await stopTCPDump();
+  await stopTCPDump();
 
   await getInput(
     "Finish screen recording on VM host, then press any key to continue...",
@@ -305,13 +306,13 @@ async function main() {
   console.log("\nTrack 2 Hash:", track2Hash);
   console.log("\nVideo Hash:", videoHash);
 
-  // const networkCaptureHash = await getFileHash(
-  //   path.join(rootOutputDir, "network_capture.pcap"),
-  // );
+  const networkCaptureHash = await getFileHash(
+    path.join(rootOutputDir, "network_capture.pcap"),
+  );
 
-  // const tcpdump_consoleLogHash = await getFileHash(
-  //   path.join(rootOutputDir, "tcpdump_console.log"),
-  // );
+  const tcpdump_consoleLogHash = await getFileHash(
+    path.join(rootOutputDir, "tcpdump_console.log"),
+  );
 
   const sslKeysLogHash = await getFileHash(
     path.join(rootOutputDir, "container_ssl_keys.log"),
@@ -332,7 +333,7 @@ async function main() {
   const dropboxMetadata = await getDropboxMetadata(
     BROCK_FOOTAGE_URL,
     process.env.DROPBOX_KEY ?? "",
-    process.env.DROPBOX_LINK_PASSWORD ?? "",
+    rawLinkPassword,
   );
 
   writeFileSync(
@@ -355,9 +356,9 @@ async function main() {
       "ffmpeg-log.txt": ffmpegLogHash,
       "ffmpeg-mapped-response-bodies.json": ffmpegMappedResBodiesHash,
       "final_combined.mp4": finalVideoCombinedHash,
-      // "network_capture.pcap": networkCaptureHash,
+      "network_capture.pcap": networkCaptureHash,
       "screenshot1.png": screenshot1Hash,
-      // "tcpdump_console.log": tcpdump_consoleLogHash,
+      "tcpdump_console.log": tcpdump_consoleLogHash,
       "trace.zip": traceHash,
       "video_only.mp4": videoHash,
     },
