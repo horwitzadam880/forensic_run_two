@@ -1,4 +1,4 @@
-import { exec, spawn } from "node:child_process";
+import { exec, execSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, promises as fs } from "node:fs";
 import { stdin as input, stdout as output } from "node:process";
@@ -55,6 +55,22 @@ export async function copySSLKeylogFile() {
   await execAsync(
     `cp ${rootOutputDir}/container_ssl_keys.log ${rootOutputDir}/container_ssl_keys.log.bak`,
   );
+}
+
+export async function createAttestedManifest() {
+  await execAsync(`
+VM_JWT=$(curl -s -H "Metadata-Flavor: Google"   "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=sigstore&format=full") 
+
+jq -n \
+  --slurpfile payload output/manifest.json \
+  --arg jwt "$VM_JWT" \
+  '{payload: $payload[0], vm_identity_jwt: $jwt}' > output/manifest-attested.json
+
+cosign sign-blob output/manifest-attested.json \
+  --identity-token="$VM_JWT" \
+  --bundle output/manifest-attested.json.sigstore.json \
+  --yes
+`);
 }
 
 export async function createOutputFolders() {
@@ -258,64 +274,64 @@ export function randomPause(min: number, max: number): number {
   return ms;
 }
 
-// export function startTCPDump(rootOutputDir: string): {
-//   kill: () => Promise<void>;
-//   pid: number | undefined;
-// } {
-//   const networkCapture = path.join(rootOutputDir, "network_capture.pcap");
-//   const consoleLog = path.join(rootOutputDir, "tcpdump_console.log");
+export function startTCPDump(rootOutputDir: string): {
+  kill: () => Promise<void>;
+  pid: number | undefined;
+} {
+  const networkCapture = path.join(rootOutputDir, "network_capture.pcap");
+  const consoleLog = path.join(rootOutputDir, "tcpdump_console.log");
 
-//   const iface = execSync("ip route show default | awk '{print $5}'")
-//     .toString()
-//     .trim();
+  const iface = execSync("ip route show default | awk '{print $5}'")
+    .toString()
+    .trim();
 
-//   const logStream = createWriteStream(consoleLog, { flags: "a" });
+  const logStream = createWriteStream(consoleLog, { flags: "a" });
 
-//   const child = spawn(
-//     "tcpdump",
-//     ["-i", iface, "-nn", "-B", "8192", "-U", "-s", "0", "-w", networkCapture],
-//     {
-//       stdio: ["ignore", "pipe", "pipe"],
-//     },
-//   );
+  const child = spawn(
+    "tcpdump",
+    ["-i", iface, "-nn", "-B", "8192", "-U", "-s", "0", "-w", networkCapture],
+    {
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
 
-//   pipeline(child.stdout, logStream).catch((err: unknown) => {
-//     // if (err.code !== "ERR_STREAM_PREMATURE_CLOSE") {
-//     console.error("Stdout stream error:", err);
-//     // }
-//   });
+  pipeline(child.stdout, logStream).catch((err: unknown) => {
+    // if (err.code !== "ERR_STREAM_PREMATURE_CLOSE") {
+    console.error("Stdout stream error:", err);
+    // }
+  });
 
-//   pipeline(child.stderr, logStream).catch((err: unknown) => {
-//     // if (err.code !== "ERR_STREAM_PREMATURE_CLOSE") {
-//     console.error("Stderr stream error:", err);
-//     // }
-//   });
+  pipeline(child.stderr, logStream).catch((err: unknown) => {
+    // if (err.code !== "ERR_STREAM_PREMATURE_CLOSE") {
+    console.error("Stderr stream error:", err);
+    // }
+  });
 
-//   return {
-//     kill: () => {
-//       return new Promise((resolve) => {
-//         // 1. If the child process is already dead, resolve immediately
-//         if (child.killed || child.exitCode !== null) {
-//           resolve();
-//           return;
-//         }
+  return {
+    kill: () => {
+      return new Promise((resolve) => {
+        // 1. If the child process is already dead, resolve immediately
+        if (child.killed || child.exitCode !== null) {
+          resolve();
+          return;
+        }
 
-//         // 2. Set up a listener for when the process officially terminates
-//         child.on("close", (code, signal) => {
-//           console.log(
-//             `tcpdump process closed cleanly (Code: ${String(code)}, Signal: ${String(signal)})`,
-//           );
-//           resolve(); // Resolve the promise once it's truly dead
-//         });
+        // 2. Set up a listener for when the process officially terminates
+        child.on("close", (code, signal) => {
+          console.log(
+            `tcpdump process closed cleanly (Code: ${String(code)}, Signal: ${String(signal)})`,
+          );
+          resolve(); // Resolve the promise once it's truly dead
+        });
 
-//         // 3. Send the signal to stop tcpdump cleanly
-//         child.kill("SIGINT");
-//       });
-//     },
+        // 3. Send the signal to stop tcpdump cleanly
+        child.kill("SIGINT");
+      });
+    },
 
-//     pid: child.pid,
-//   };
-// }
+    pid: child.pid,
+  };
+}
 
 export function unescapeUrl(url: string): string {
   return url.replace(/\\/g, "");

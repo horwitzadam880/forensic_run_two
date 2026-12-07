@@ -1,0 +1,127 @@
+name: Full Forensic Snapshot & Cosign Custody
+
+on:
+  workflow_dispatch:
+    inputs:
+      gcp_project_id:
+        description: "GCP Project ID"
+        required: true
+      source_disk_name:
+        description: "Name of the target VM disk"
+        required: true
+      source_zone:
+        description: "Zone of the target VM disk (e.g., us-central1-a)"
+        required: true
+      gcs_bucket:
+        description: "Destination GCS bucket name (without gs://)"
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  forensic-acquisition:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ inputs.gcp_project_id }}
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: 1. Create Snapshot & Export Raw Image to GCS
+        id: gcp_export
+        run: |
+          TIMESTAMP=$(date -u +"%Y%m%d-%H%M%S")
+          SNAP_NAME="forensic-snap-${TIMESTAMP}"
+          IMG_NAME="forensic-img-${TIMESTAMP}"
+          EVIDENCE_DIR="gs://${{ inputs.gcs_bucket }}/${SNAP_NAME}"
+          ARCHIVE_URI="${EVIDENCE_DIR}/disk.tar.gz"
+
+          gcloud compute snapshots create "${SNAP_NAME}" \
+            --source-disk="${{ inputs.source_disk_name }}" \
+            --source-disk-zone="${{ inputs.source_zone }}"
+
+          gcloud compute images create "${IMG_NAME}" \
+            --source-snapshot="${SNAP_NAME}"
+
+          gcloud compute images export \
+            --image="${IMG_NAME}" \
+            --destination-uri="${ARCHIVE_URI}"
+
+          gcloud compute images delete "${IMG_NAME}" --quiet
+
+          echo "snap_name=${SNAP_NAME}" >> $GITHUB_OUTPUT
+          echo "evidence_dir=${EVIDENCE_DIR}" >> $GITHUB_OUTPUT
+          echo "archive_uri=${ARCHIVE_URI}" >> $GITHUB_OUTPUT
+
+      - name: 2. Stream-Extract disk.raw & Build Manifest
+        run: |
+          EVIDENCE_DIR="${{ steps.gcp_export.outputs.evidence_dir }}"
+          ARCHIVE_URI="${{ steps.gcp_export.outputs.archive_uri }}"
+
+          # Capture GCS archive metadata (Google server-side CRC32C/MD5)
+          gcloud storage objects describe "${ARCHIVE_URI}" --format=json > gcs-archive-metadata.json
+
+          # Stream archive -> extract disk.raw to stdout -> compute SHA-256 in memory
+          RAW_DISK_SHA256=$(gcloud storage cat "${ARCHIVE_URI}" | tar -xzO disk.raw | sha256sum | awk '{print $1}')
+
+          # Pull GCP Cloud Audit Log for the snapshot creation
+          gcloud logging read \
+            "protoPayload.methodName=\"v1.compute.snapshots.insert\" AND protoPayload.resourceName:\"${{ steps.gcp_export.outputs.snap_name }}\"" \
+            --limit=1 \
+            --format=json > gcp-snapshot-audit-log.json
+
+          cat <<EOF > manifest.txt
+          Acquisition_UTC: $(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          GitHub_Repository: ${{ github.repository }}
+          GitHub_Workflow: ${{ github.workflow }}
+          GitHub_Run_ID: ${{ github.run_id }}
+          GitHub_Commit_SHA: ${{ github.sha }}
+          GCP_Project: ${{ inputs.gcp_project_id }}
+          Source_Disk: ${{ inputs.source_disk_name }}
+          Source_Zone: ${{ inputs.source_zone }}
+          Snapshot_Name: ${{ steps.gcp_export.outputs.snap_name }}
+          GCS_Archive_URI: ${ARCHIVE_URI}
+          Extracted_disk_raw_SHA256: ${RAW_DISK_SHA256}
+          EOF
+
+      - name: 3. Sign Manifest with Cosign (OIDC + Rekor)
+        run: |
+          cosign sign-blob manifest.txt \
+            --bundle manifest.sigstore.json \
+            --yes
+
+      - name: 4. Upload Signed Bundle Alongside Archive & Apply Hold
+        run: |
+          EVIDENCE_DIR="${{ steps.gcp_export.outputs.evidence_dir }}"
+
+          # Upload custody files into the exact same GCS directory as disk.tar.gz
+          gcloud storage cp \
+            manifest.txt \
+            manifest.sigstore.json \
+            gcs-archive-metadata.json \
+            gcp-snapshot-audit-log.json \
+            "${EVIDENCE_DIR}/"
+
+          # Place a temporary WORM hold on all files in the evidence folder
+          gcloud storage objects update "${EVIDENCE_DIR}/*" --temporary-hold
+
+      - name: 5. Also Save Custody Bundle to GitHub Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: custody-bundle-${{ steps.gcp_export.outputs.snap_name }}
+          path: |
+            manifest.txt
+            manifest.sigstore.json
+            gcs-archive-metadata.json
+            gcp-snapshot-audit-log.json

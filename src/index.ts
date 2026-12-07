@@ -9,6 +9,7 @@ import { filter, take, timeout, toArray } from "rxjs/operators";
 
 import {
   copySSLKeylogFile,
+  createAttestedManifest,
   createOutputFolders,
   getDropboxMetadata,
   getExternalIPAddress,
@@ -304,9 +305,9 @@ async function main() {
   console.log("\nTrack 2 Hash:", track2Hash);
   console.log("\nVideo Hash:", videoHash);
 
-  const networkCaptureHash = await getFileHash(
-    path.join(rootOutputDir, "network_capture.pcap"),
-  );
+  // const networkCaptureHash = await getFileHash(
+  //   path.join(rootOutputDir, "network_capture.pcap"),
+  // );
 
   // const tcpdump_consoleLogHash = await getFileHash(
   //   path.join(rootOutputDir, "tcpdump_console.log"),
@@ -354,7 +355,7 @@ async function main() {
       "ffmpeg-log.txt": ffmpegLogHash,
       "ffmpeg-mapped-response-bodies.json": ffmpegMappedResBodiesHash,
       "final_combined.mp4": finalVideoCombinedHash,
-      "network_capture.pcap": networkCaptureHash,
+      // "network_capture.pcap": networkCaptureHash,
       "screenshot1.png": screenshot1Hash,
       // "tcpdump_console.log": tcpdump_consoleLogHash,
       "trace.zip": traceHash,
@@ -372,6 +373,8 @@ async function main() {
   const manifestHash = createHash("sha256")
     .update(manifestString)
     .digest("hex");
+
+  await createAttestedManifest();
 
   await uploadToGCS().catch((err: unknown) => {
     console.error("Failed to upload to GCS:", err);
