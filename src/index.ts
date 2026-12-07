@@ -18,18 +18,19 @@ import {
   parseAudioTracks,
   parseVariantStreams,
   processMedia,
+  startTCPDump,
   // startTCPDump,
   unescapeUrl,
   uploadToGCS,
 } from "./helper/helper.js";
 
-const BROCK_FOOTAGE_URL = await getInput("Enter target URL: ");
+const BROCK_FOOTAGE_URL = await getInput("\nEnter target URL: ");
 
 console.log("BROCK_FOOTAGE_URL: ", BROCK_FOOTAGE_URL);
 
 //@eslint-disable-next-line
 
-const rawLinkPassword = await getInput("Enter link password: ");
+const rawLinkPassword = await getInput("\nEnter link password: ");
 
 const linkPasswordHash = crypto
   .createHash("sha256")
@@ -332,7 +333,7 @@ async function main() {
   const dropboxMetadata = await getDropboxMetadata(
     BROCK_FOOTAGE_URL,
     process.env.DROPBOX_KEY ?? "",
-    process.env.DROPBOX_LINK_PASSWORD ?? "",
+    rawLinkPassword,
   );
 
   writeFileSync(
@@ -357,7 +358,7 @@ async function main() {
       "final_combined.mp4": finalVideoCombinedHash,
       "network_capture.pcap": networkCaptureHash,
       "screenshot1.png": screenshot1Hash,
-      // "tcpdump_console.log": tcpdump_consoleLogHash,
+      "tcpdump_console.log": tcpdump_consoleLogHash,
       "trace.zip": traceHash,
       "video_only.mp4": videoHash,
     },
