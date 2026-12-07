@@ -216,7 +216,7 @@ async function main() {
   // Usage: select by resolution or name
   const streams = parseVariantStreams(m3u8Responses[0].text);
 
-  const hd1152_864 = streams.find((s) => s.resolution === "1152x864"); // 1152x864 (actual) -- 720x576 (test)
+  const hd1152_864 = streams.find((s) => s.resolution === "720x576"); // 1152x864 (actual) -- 720x576 (test)
 
   console.log(
     "Video stream playlist: ",
@@ -229,7 +229,7 @@ async function main() {
 
   // Select Track 2 from 128k
   const track2 = audioTracks.find(
-    (t) => t.name === "Track 2" && t.bitrate === 128, // 2 (actual) -- 1 (test)
+    (t) => t.name === "Track 1" && t.bitrate === 128, // 2 (actual) -- 1 (test)
   );
 
   // Select Track 1 from 192k
