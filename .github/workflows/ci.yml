@@ -61,6 +61,9 @@ jobs:
           subject-digest: ${{ steps.build-image.outputs.digest }}
   launch-vm:
     # needs: build-and-push-image
+    env:
+      VPN_USER: ${{secrets.VPN_USER}}
+      VPN_PASS: ${{secrets.VPN_PASS}}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -81,6 +84,8 @@ jobs:
         run: |
           VM_NAME="forensic-vm-${{ github.run_id }}"
           gcloud compute instances create "$VM_NAME" \
+            --boot-disk-size="100GB" \
+            --boot-disk-type="pd-ssd" \
             --project="hopeful-text-494620-c1" \
             --zone="us-central1-a" \
             --machine-type="e2-standard-4" \
