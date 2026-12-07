@@ -1,4 +1,4 @@
-import { exec, execSync, spawn } from "node:child_process";
+import { exec, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, promises as fs } from "node:fs";
 import { stdin as input, stdout as output } from "node:process";
@@ -228,26 +228,6 @@ export async function processMedia(
     path.join(mediaDir, "audio_track2.m4a"),
   ];
 
-  const extractLipSyncingArgs = [
-    "-loglevel",
-    "debug",
-    "-ss",
-    "00:35:43",
-    "-i",
-    finalCombinedPath,
-    "-t",
-    "4",
-    "-c:v",
-    "libx264",
-    "-crf",
-    "18",
-    "-c:a",
-    "aac",
-    "-map_metadata",
-    "0",
-    path.join(mediaDir, "leona.mp4"),
-  ];
-
   try {
     console.log("Starting master multi-track download pass...");
     await runFFmpeg(masterArgs, logFilePath);
@@ -260,11 +240,6 @@ export async function processMedia(
 
     console.log("Extracting isolated audio track 2...");
     await runFFmpeg(extractAudio2Args, logFilePath);
-
-    console.log(
-      "Extracting partial 'what should i charge him with?' segment...",
-    );
-    await runFFmpeg(extractLipSyncingArgs, logFilePath);
 
     console.log("All forensic processing stages completed successfully.");
     return true;
@@ -283,70 +258,64 @@ export function randomPause(min: number, max: number): number {
   return ms;
 }
 
-export async function sha256File(filePath: string): Promise<string> {
-  const hash = createHash("sha256");
-  await pipeline(createReadStream(filePath), hash);
-  return hash.digest("hex");
-}
+// export function startTCPDump(rootOutputDir: string): {
+//   kill: () => Promise<void>;
+//   pid: number | undefined;
+// } {
+//   const networkCapture = path.join(rootOutputDir, "network_capture.pcap");
+//   const consoleLog = path.join(rootOutputDir, "tcpdump_console.log");
 
-export function startTCPDump(rootOutputDir: string): {
-  kill: () => Promise<void>;
-  pid: number | undefined;
-} {
-  const networkCapture = path.join(rootOutputDir, "network_capture.pcap");
-  const consoleLog = path.join(rootOutputDir, "tcpdump_console.log");
+//   const iface = execSync("ip route show default | awk '{print $5}'")
+//     .toString()
+//     .trim();
 
-  const iface = execSync("ip route show default | awk '{print $5}'")
-    .toString()
-    .trim();
+//   const logStream = createWriteStream(consoleLog, { flags: "a" });
 
-  const logStream = createWriteStream(consoleLog, { flags: "a" });
+//   const child = spawn(
+//     "tcpdump",
+//     ["-i", iface, "-nn", "-B", "8192", "-U", "-s", "0", "-w", networkCapture],
+//     {
+//       stdio: ["ignore", "pipe", "pipe"],
+//     },
+//   );
 
-  const child = spawn(
-    "tcpdump",
-    ["-i", iface, "-nn", "-B", "8192", "-U", "-s", "0", "-w", networkCapture],
-    {
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
+//   pipeline(child.stdout, logStream).catch((err: unknown) => {
+//     // if (err.code !== "ERR_STREAM_PREMATURE_CLOSE") {
+//     console.error("Stdout stream error:", err);
+//     // }
+//   });
 
-  pipeline(child.stdout, logStream).catch((err: unknown) => {
-    // if (err.code !== "ERR_STREAM_PREMATURE_CLOSE") {
-    console.error("Stdout stream error:", err);
-    // }
-  });
+//   pipeline(child.stderr, logStream).catch((err: unknown) => {
+//     // if (err.code !== "ERR_STREAM_PREMATURE_CLOSE") {
+//     console.error("Stderr stream error:", err);
+//     // }
+//   });
 
-  pipeline(child.stderr, logStream).catch((err: unknown) => {
-    // if (err.code !== "ERR_STREAM_PREMATURE_CLOSE") {
-    console.error("Stderr stream error:", err);
-    // }
-  });
+//   return {
+//     kill: () => {
+//       return new Promise((resolve) => {
+//         // 1. If the child process is already dead, resolve immediately
+//         if (child.killed || child.exitCode !== null) {
+//           resolve();
+//           return;
+//         }
 
-  return {
-    kill: () => {
-      return new Promise((resolve) => {
-        // 1. If the child process is already dead, resolve immediately
-        if (child.killed || child.exitCode !== null) {
-          resolve();
-          return;
-        }
+//         // 2. Set up a listener for when the process officially terminates
+//         child.on("close", (code, signal) => {
+//           console.log(
+//             `tcpdump process closed cleanly (Code: ${String(code)}, Signal: ${String(signal)})`,
+//           );
+//           resolve(); // Resolve the promise once it's truly dead
+//         });
 
-        // 2. Set up a listener for when the process officially terminates
-        child.on("close", (code, signal) => {
-          console.log(
-            `tcpdump process closed cleanly (Code: ${String(code)}, Signal: ${String(signal)})`,
-          );
-          resolve(); // Resolve the promise once it's truly dead
-        });
+//         // 3. Send the signal to stop tcpdump cleanly
+//         child.kill("SIGINT");
+//       });
+//     },
 
-        // 3. Send the signal to stop tcpdump cleanly
-        child.kill("SIGINT");
-      });
-    },
-
-    pid: child.pid,
-  };
-}
+//     pid: child.pid,
+//   };
+// }
 
 export function unescapeUrl(url: string): string {
   return url.replace(/\\/g, "");
@@ -467,11 +436,16 @@ export const parseSegmentUrls = (m3u8Body: string): string[] =>
     .filter((line) => line.startsWith("https://"))
     .map((line) => line.trim());
 
-export async function getDropboxMetadata(url: string, dropboxToken: string) {
+export async function getDropboxMetadata(
+  url: string,
+  dropboxToken: string,
+  link_password: string,
+) {
   return fetch(
     "https://api.dropboxapi.com/2/sharing/get_shared_link_metadata",
     {
       body: JSON.stringify({
+        link_password,
         url,
       }),
       headers: {
