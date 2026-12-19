@@ -38,12 +38,13 @@ const linkPasswordHash = crypto
 
 console.log("linkPasswordHash [sha256]: ", linkPasswordHash);
 
-process.env.SSLKEYLOGFILE = "/forensic_scraper/output/container_ssl_keys.log";
+const rootOutputDir = path.join(process.cwd(), "output");
+
+process.env.SSLKEYLOGFILE = path.join(rootOutputDir, "container_ssl_keys.log");
 
 async function main() {
   await createOutputFolders();
 
-  const rootOutputDir = path.join(process.cwd(), "output");
 
   const { kill: stopTCPDump } = startTCPDump(rootOutputDir);
 
