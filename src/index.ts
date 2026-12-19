@@ -40,11 +40,10 @@ console.log("linkPasswordHash [sha256]: ", linkPasswordHash);
 
 const rootOutputDir = path.join(process.cwd(), "output");
 
-process.env.SSLKEYLOGFILE = path.join(rootOutputDir, "container_ssl_keys.log");
+process.env.SSLKEYLOGFILE = path.join(rootOutputDir, "ssl_keys.log");
 
 async function main() {
   await createOutputFolders();
-
 
   const { kill: stopTCPDump } = startTCPDump(rootOutputDir);
 
@@ -315,7 +314,7 @@ async function main() {
   );
 
   const sslKeysLogHash = await getFileHash(
-    path.join(rootOutputDir, "container_ssl_keys.log"),
+    path.join(rootOutputDir, "ssl_keys.log"),
   );
 
   await copySSLKeylogFile();
@@ -351,13 +350,13 @@ async function main() {
     files: {
       "audio_track1.m4a": track1Hash,
       "audio_track2.m4a": track2Hash,
-      "container_ssl_keys.log.bak": sslKeysLogHash,
       "dropbox-metadata.json": dropboxMetadataHash,
       "ffmpeg-log.txt": ffmpegLogHash,
       "ffmpeg-mapped-response-bodies.json": ffmpegMappedResBodiesHash,
       "final_combined.mp4": finalVideoCombinedHash,
       "network_capture.pcap": networkCaptureHash,
       "screenshot1.png": screenshot1Hash,
+      "ssl_keys.log.bak": sslKeysLogHash,
       "tcpdump_console.log": tcpdump_consoleLogHash,
       "trace.zip": traceHash,
       "video_only.mp4": videoHash,
