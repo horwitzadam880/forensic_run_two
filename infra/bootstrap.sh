@@ -277,39 +277,10 @@ systemctl enable --now auditd
 
 auditctl -l | grep -E "capture_files|audit_tamper"
 
-# screen recording 
-
-# cat <<'RECORDER' > /usr/local/bin/start-screen-rec.sh
-# #!/usr/bin/env bash
-# mkdir -p /home/capture/vm_output/screen_recording
-# TS=$(date -u +"%Y%m%dT%H%M%SZ")
-# RES=$(xdpyinfo | awk '/dimensions:/ {print $2}')
-
-# # Log every X11 keypress, mouse click, and cursor coordinate with UTC timestamps
-# xinput test-xi2 --root | gawk '{ print strftime("%Y-%m-%dT%H:%M:%S%z"), $0; fflush(); }' \
-#   > "/home/capture/vm_output/screen_recording/x11_input_${TS}.log" 2>&1 &
-
-# # Record entire RDP desktop at its exact active resolution
-# exec ffmpeg -y \
-#   -video_size "${RES:-1920x1080}" \
-#   -framerate 15 \
-#   -f x11grab \
-#   -i "${DISPLAY:-:10.0}" \
-#   -c:v libx264 -preset ultrafast -crf 23 \
-#   "/home/capture/vm_output/screen_recording/screen_${TS}.mkv" \
-#   > "/home/capture/vm_output/screen_recording/ffmpeg_${TS}.log" 2>&1
-# RECORDER
-# chmod +x /usr/local/bin/start-screen-rec.sh
-
-# cat <<'DESKTOP' > /etc/xdg/autostart/screen-recorder.desktop
-# [Desktop Entry]
-# Type=Application
-# Name=Forensic Screen & Input Recorder
-# Exec=/usr/local/bin/start-screen-rec.sh
-# Hidden=false
-# NoDisplay=false
-# X-GNOME-Autostart-enabled=true
-# DESKTOP
+# output dir permissions 
+mkdir -p /home/capture/output
+setfacl -R -m u:$USER:rwx,u:10001:rwx /home/capture/output
+setfacl -R -d -m u:$USER:rwx,u:10001:rwx /home/capture/output
 
 # browser set up
 
@@ -317,7 +288,7 @@ echo "[5/5] Adding Chromium forensic launcher helper..."
 cat <<'BROWSER' > /usr/local/bin/start-forensic-browser.sh
 #!/usr/bin/env bash
 mkdir -p /home/capture/output /home/capture/chrome-profile
-exec env SSLKEYLOGFILE="/home/capture/capture/sslkeys.log" chromium-browser \
+exec env SSLKEYLOGFILE="/home/capture/output/sslkeys.log" chromium-browser \
   --remote-debugging-port=9222 \
   --remote-debugging-address=127.0.0.1 \
   --user-data-dir="/home/capture/chrome-profile"
