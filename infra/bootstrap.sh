@@ -20,7 +20,7 @@ fi
 # automatically accepts default answers
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y xfce4 dbus-x11 xrdp docker.io auditd audispd-plugins ffmpeg xinput x11-utils gawk chromium-browser openvpn
+apt-get install -y xfce4 dbus-x11 xrdp docker.io auditd audispd-plugins ffmpeg xinput x11-utils gawk chromium-browser openvpn acl
 
 # 3. Create the RDP user (idempotent) and set password without echoing to logs
 if ! id -u "${RDP_USER}" >/dev/null 2>&1; then
@@ -281,13 +281,16 @@ auditctl -l | grep -E "capture_files|audit_tamper"
 # setfacl -R -m u:$USER:rwx,u:10001:rwx /home/capture/output
 # setfacl -R -d -m u:$USER:rwx,u:10001:rwx /home/capture/output
 
+setfacl -R -m u:$USER:rwx,u:10001:rwx /home/capture/output
+setfacl -R -d -m u:$USER:rwx,u:10001:rwx /home/capture/output
+
 # browser set up
 
 echo "[5/5] Adding Chromium forensic launcher helper..."
 cat <<'BROWSER' > /usr/local/bin/start-forensic-browser.sh
 #!/usr/bin/env bash
 mkdir -p /home/capture/output /home/capture/chrome-profile
-exec env SSLKEYLOGFILE="/home/capture/output/sslkeys.log" chromium-browser \
+exec env SSLKEYLOGFILE="/home/capture/output/ssl_keys.log" chromium-browser \
   --remote-debugging-port=9222 \
   --remote-debugging-address=127.0.0.1 \
   --user-data-dir="/home/capture/chrome-profile"
