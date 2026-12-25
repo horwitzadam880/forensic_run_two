@@ -281,6 +281,7 @@ auditctl -l | grep -E "capture_files|audit_tamper"
 # setfacl -R -m u:$USER:rwx,u:10001:rwx /home/capture/output
 # setfacl -R -d -m u:$USER:rwx,u:10001:rwx /home/capture/output
 
+touch /home/capture/output/ssl_keys.log
 setfacl -R -m u:$USER:rwx,u:10001:rwx /home/capture/output
 setfacl -R -d -m u:$USER:rwx,u:10001:rwx /home/capture/output
 
