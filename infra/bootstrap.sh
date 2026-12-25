@@ -36,8 +36,7 @@ mkdir -p "$CAPTURE_DIR" "$PROFILE_DIR" "$CONTAINER_OUTPUT_DIR"
 chown -R "${RDP_USER}:${RDP_USER}" "/home/${RDP_USER}"
 
 # setup openvpn
-# VPN_USER="5KS4wQTnJ8KBXEPU"
-# VPN_PASS="jSntuNFE7nvJmfJ5n8eSzhA8rRi37oXt"
+
 printf '%s\n%s\n' "$VPN_USER" "$VPN_PASS" > /etc/openvpn/client/auth.txt
 
 chmod 600 /etc/openvpn/client/auth.txt
