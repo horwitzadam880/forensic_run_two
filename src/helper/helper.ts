@@ -53,7 +53,7 @@ export async function compressChromeContext() {
 
 export async function copySSLKeylogFile() {
   await execAsync(
-    `cp ${rootOutputDir}/container_ssl_keys.log ${rootOutputDir}/container_ssl_keys.log.bak`,
+    `cp ${rootOutputDir}/ssl_keys.log ${rootOutputDir}/ssl_keys.log.bak`,
   );
 }
 
