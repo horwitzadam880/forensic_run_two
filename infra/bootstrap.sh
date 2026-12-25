@@ -10,7 +10,7 @@ VPN_PASS=$(gcloud secrets versions access latest --secret="vpn-pass" --project="
 
 # 1. Fetch password from GCP Secret Manager if running on GCP; fallback for local ISO test
 if curl -sf -H "Metadata-Flavor: Google" http://google.internal --connect-timeout 2 >/dev/null 2>&1; then
-  RDP_PASS="$(gcloud secrets versions access latest --secret="rdp-capture-password")"
+  RDP_PASS="$(gcloud secrets versions access latest --secret="rdp-capture-password" --project="hopeful-text-494620-c1")"
 else
   RDP_PASS="${RDP_PASSWORD:-LocalTestPass123!}"
 fi
