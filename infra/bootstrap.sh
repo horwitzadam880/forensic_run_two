@@ -2,8 +2,7 @@
 set -euo pipefail
 
 RDP_USER="capture"
-CAPTURE_DIR="/home/${RDP_USER}/vm_output"
-PROFILE_DIR="/home/${RDP_USER}/chrome-profile"
+PROFILE_DIR="/home/${RDP_USER}/output/chrome-profile"
 CONTAINER_OUTPUT_DIR="/home/${RDP_USER}/output"
 VPN_USER=$(gcloud secrets versions access latest --secret="vpn-user" --project="hopeful-text-494620-c1")
 VPN_PASS=$(gcloud secrets versions access latest --secret="vpn-pass" --project="hopeful-text-494620-c1")
@@ -20,7 +19,7 @@ fi
 # automatically accepts default answers
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y xfce4 dbus-x11 xrdp docker.io auditd audispd-plugins ffmpeg xinput x11-utils gawk chromium-browser openvpn acl
+apt-get install -y xfce4 dbus-x11 xrdp docker.io auditd audispd-plugins ffmpeg xinput x11-utils gawk chromium-browser openvpn acl jq cosign
 
 # 3. Create the RDP user (idempotent) and set password without echoing to logs
 if ! id -u "${RDP_USER}" >/dev/null 2>&1; then
@@ -32,7 +31,7 @@ fi
 printf '%s:%s\n' "${RDP_USER}" "${RDP_PASS}" | chpasswd
 unset RDP_PASS
 
-mkdir -p "$CAPTURE_DIR" "$PROFILE_DIR" "$CONTAINER_OUTPUT_DIR"
+mkdir -p "$CONTAINER_OUTPUT_DIR" "$PROFILE_DIR" 
 chown -R "${RDP_USER}:${RDP_USER}" "/home/${RDP_USER}"
 
 # setup openvpn
@@ -191,10 +190,28 @@ logging:
       type: files
       include_paths:
         - /var/log/audit/audit.log
+      record_log_file_path: true
+    docker_logs:
+      type: files
+      include_paths:
+        - /var/lib/docker/containers/*/*-json.log
+      # Optional: attaches the container ID file path as a label
+      record_log_file_path: true
+    rdp_logs:
+      type: files
+      include_paths:
+        - /var/log/xrdp.log
+        - /var/log/xrdp-sesman.log
+        - /var/log/auth.log
+      record_log_file_path: true
   service:
     pipelines:
       auditd_pipeline:
         receivers: [auditd_raw]
+      docker_pipeline:
+        receivers: [docker_logs]
+      rdp_pipeline:
+        receivers: [rdp_logs]
 CONFIG
 
 systemctl restart google-cloud-ops-agent
@@ -206,15 +223,16 @@ cp /usr/share/doc/auditd/examples/rules/10-base-config.rules /etc/audit/rules.d/
 cp /usr/share/doc/auditd/examples/rules/30-stig.rules /etc/audit/rules.d/
 
 cat <<'RULES' > /etc/audit/rules.d/50-custom.rules
--b 8192
+-b 65536
 
 -a always,exit -F arch=b64 -S execve -k capture_exec
 -a always,exit -F arch=b32 -S execve -k capture_exec
 
 # Capture artifacts & audit log watches
 -w /home/capture/output -p wa -k capture_files
--w /home/capture/vm_output -p wa -k capture_files
--w /home/capture/chrome-profile -p wa -k capture_files
+# -w /home/capture/chrome-profile -p wa -k capture_files
+-w /etc/xrdp/ -p wa -k rdp_tamper
+-w /var/log/auth.log -p wa -k auth_log_tamper
 -w /var/log/audit/ -p wa -k audit_tamper
 -w /etc/audit/ -p wa -k audit_tamper
 
@@ -235,7 +253,7 @@ log_file = /var/log/audit/audit.log
 log_group = adm
 log_format = ENRICHED
 flush = INCREMENTAL_ASYNC
-freq = 50
+freq = 5
 max_log_file = 200
 num_logs = 20
 priority_boost = 4
@@ -271,15 +289,14 @@ if ! grep -q "pam_tty_audit.so" /etc/pam.d/common-session; then
   echo "session required pam_tty_audit.so enable=*" >> /etc/pam.d/common-session
 fi
 
-augenrules --load
 systemctl enable --now auditd
+auditctl --signal reload
+augenrules --load
 
 auditctl -l | grep -E "capture_files|audit_tamper"
 
 # output dir permissions 
-# mkdir -p /home/capture/output
-# setfacl -R -m u:$USER:rwx,u:10001:rwx /home/capture/output
-# setfacl -R -d -m u:$USER:rwx,u:10001:rwx /home/capture/output
+
 
 setfacl -R -m u:$USER:rwx,u:10001:rwx /home/capture/output
 setfacl -R -d -m u:$USER:rwx,u:10001:rwx /home/capture/output
@@ -290,11 +307,11 @@ touch /home/capture/output/ssl_keys.log
 echo "[5/5] Adding Chromium forensic launcher helper..."
 cat <<'BROWSER' > /usr/local/bin/start-forensic-browser.sh
 #!/usr/bin/env bash
-mkdir -p /home/capture/output /home/capture/chrome-profile
+mkdir -p /home/capture/output /home/capture/output/chrome-profile
 exec env SSLKEYLOGFILE="/home/capture/output/ssl_keys.log" chromium-browser \
   --remote-debugging-port=9222 \
   --remote-debugging-address=127.0.0.1 \
-  --user-data-dir="/home/capture/chrome-profile"
+  --user-data-dir="/home/capture/output/chrome-profile"
 BROWSER
 chmod +x /usr/local/bin/start-forensic-browser.sh
 
