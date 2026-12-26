@@ -64,11 +64,11 @@ VM_JWT=$(curl -s -H "Metadata-Flavor: Google"   "http://metadata.google.internal
 jq -n \
   --slurpfile payload output/manifest.json \
   --arg jwt "$VM_JWT" \
-  '{payload: $payload[0], vm_identity_jwt: $jwt}' > output/manifest-attested.json
+  '{payload: $payload[0], vm_identity_jwt: $jwt}' > ${rootOutputDir}/manifest-attested.json
 
-cosign sign-blob output/manifest-attested.json \
+cosign sign-blob ${rootOutputDir}/manifest-attested.json \
   --identity-token="$VM_JWT" \
-  --bundle output/manifest-attested.json.sigstore.json \
+  --bundle ${rootOutputDir}/manifest-attested.json.sigstore.json \
   --yes
 `);
 }
