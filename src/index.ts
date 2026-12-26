@@ -28,21 +28,6 @@ const rootOutputDir = path.join(process.cwd(), "output");
 process.env.SSLKEYLOGFILE = path.join(rootOutputDir, "ssl_keys.log");
 
 async function main() {
-  const BROCK_FOOTAGE_URL = await getInput("\nEnter target URL: ");
-
-  console.log("BROCK_FOOTAGE_URL: ", BROCK_FOOTAGE_URL);
-
-  //@eslint-disable-next-line
-
-  const rawLinkPassword = await getInput("\nEnter link password: ");
-
-  const linkPasswordHash = crypto
-    .createHash("sha256")
-    .update(rawLinkPassword)
-    .digest("hex");
-
-  console.log("linkPasswordHash [sha256]: ", linkPasswordHash);
-
   await createOutputFolders();
 
   const { kill: stopTCPDump } = startTCPDump(rootOutputDir);
@@ -168,6 +153,21 @@ async function main() {
   });
 
   const externalIPAddress = await getExternalIPAddress();
+
+  const BROCK_FOOTAGE_URL = await getInput("\nEnter target URL: ");
+
+  console.log("BROCK_FOOTAGE_URL: ", BROCK_FOOTAGE_URL);
+
+  //@eslint-disable-next-line
+
+  const rawLinkPassword = await getInput("\nEnter link password: ");
+
+  const linkPasswordHash = crypto
+    .createHash("sha256")
+    .update(rawLinkPassword)
+    .digest("hex");
+
+  console.log("linkPasswordHash [sha256]: ", linkPasswordHash);
 
   await page.goto(BROCK_FOOTAGE_URL, { timeout: 6000000 });
 
