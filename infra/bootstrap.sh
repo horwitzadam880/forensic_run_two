@@ -19,7 +19,11 @@ fi
 # automatically accepts default answers
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y xfce4 dbus-x11 xrdp docker.io auditd audispd-plugins ffmpeg xinput x11-utils gawk chromium-browser openvpn acl jq cosign
+apt-get install -y xfce4 dbus-x11 xrdp docker.io auditd audispd-plugins ffmpeg xinput x11-utils gawk chromium-browser openvpn acl jq 
+
+# install cosign
+curl -fsSL "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign_3.1.7_amd64.deb" -o /tmp/cosign.deb
+dpkg -i /tmp/cosign.deb
 
 # 3. Create the RDP user (idempotent) and set password without echoing to logs
 if ! id -u "${RDP_USER}" >/dev/null 2>&1; then
