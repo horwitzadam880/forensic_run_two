@@ -25,8 +25,9 @@ import {
 
 const rootOutputDir = path.join(process.cwd(), "output");
 
-  console.log("linkPasswordHash [sha256]: ", linkPasswordHash);
+process.env.SSLKEYLOGFILE = path.join(rootOutputDir, "ssl_keys.log");
 
+async function main() {
   await createOutputFolders();
 
   const { kill: stopTCPDump } = startTCPDump(rootOutputDir);
