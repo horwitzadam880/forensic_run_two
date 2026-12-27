@@ -274,7 +274,7 @@ async function main() {
   await stopTCPDump();
 
   await getInput(
-    "Finish screen recording on VM host, then press any key to continue...",
+    "Finish screen recording on VM host, then press any key to continue... ",
   );
 
   console.log("Hashing files...");
