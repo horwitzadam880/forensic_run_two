@@ -180,7 +180,7 @@ async function main() {
     .update(screenshot1)
     .digest("hex");
 
-  console.log("Screenshot1 Hash:", screenshot1Hash, "\n");
+  console.log("Screenshot1 Hash: ", screenshot1Hash, "\n");
 
   // Wait for video element to exist
   console.log("Waiting for video element to exist\n");
