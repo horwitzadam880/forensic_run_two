@@ -46,7 +46,7 @@ RUN mkdir -m 700 -p ~/.gnupg \
     && cp -R /tmp/node-extract/include/* /usr/local/include/ 
 
 # Cosign
-RUN curl -fsSL "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign_3.1.7_amd64.deb" -o /tmp/cosign.deb
+RUN curl -fsSL "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign_3.1.7_amd64.deb" -o /tmp/cosign.deb \
     && dpkg -i /tmp/cosign.deb
 
 # STEP 4: Grant specific network tracking capabilities to the binary
