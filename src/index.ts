@@ -262,7 +262,7 @@ async function main() {
     rootOutputDir,
   );
 
-  console.log("Media Files Download Finished! ");
+  console.log("Media Files Download Finished!  ");
 
   await context.tracing.stop({ path: path.join(rootOutputDir, "trace.zip") });
 
