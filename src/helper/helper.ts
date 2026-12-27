@@ -4,7 +4,6 @@ import { createReadStream, createWriteStream, promises as fs } from "node:fs";
 import { stdin as input, stdout as output } from "node:process";
 import * as readline from "node:readline/promises";
 import { pipeline } from "node:stream/promises";
-import os from "os";
 import path from "path";
 import { promisify } from "util";
 
@@ -19,7 +18,7 @@ interface UploadConfig {
 
 const config: UploadConfig = {
   bucketName: "brock_footage_forensic_artifacts",
-  localPath: "./output",
+  localPath: "/forensic_scraper/output",
   projectId: "hopeful-text-494620-c1",
 };
 
@@ -338,35 +337,14 @@ export function unescapeUrl(url: string): string {
 }
 
 export async function uploadToGCS(): Promise<void> {
-  // Strict check for the environment variable
-  const keyContent = process.env.GDRIVE_KEY;
-  if (!keyContent) {
-    throw new Error("GDRIVE_KEY environment variable is missing.");
-  }
-
-  // Define temp path in a secure location
-  const tempKeyPath = path.join(os.tmpdir(), `gcp-auth.json`);
-
+  console.log("Beginning multi-threaded upload...");
   try {
-    // 1. Create temp key file (using async fs to avoid linting errors)
-    await fs.writeFile(tempKeyPath, keyContent, { mode: 0o600 });
-    console.log("Secure temporary key created.");
-
-    // 2. Authenticate
-    // We use gcloud storage (modern) instead of gsutil
-    await execAsync(
-      `gcloud auth activate-service-account --key-file="${tempKeyPath}"`,
-    );
-    await execAsync(`gcloud config set project ${config.projectId}`);
-
-    // 3. Parallel Upload
-    // -r: Recursive
-    console.log("Beginning multi-threaded upload...");
     const { stderr, stdout } = await execAsync(
       `gcloud storage cp -r "${config.localPath}" gs://${config.bucketName}/`,
     );
 
-    console.log("Upload output:", stdout || stderr);
+    console.log("stdout: ", stdout);
+    console.log("stderr: ", stderr);
   } catch (error) {
     // Strict error handling
     if (error instanceof Error) {
@@ -375,14 +353,6 @@ export async function uploadToGCS(): Promise<void> {
       console.error("An unknown error occurred during upload.");
     }
     throw error;
-  } finally {
-    // 4. Forensic Cleanup
-    try {
-      await fs.unlink(tempKeyPath);
-      console.log("Temporary credentials purged from disk.");
-    } catch (cleanupError) {
-      console.error("Failed to remove temp key:", cleanupError);
-    }
   }
 }
 
