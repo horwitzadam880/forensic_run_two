@@ -127,7 +127,7 @@ async function main() {
     } catch (err) {
       console.log(err);
 
-      console.error("Internal HAR Injection Proxy Routing Error:", err);
+      console.error("Internal HAR Injection Proxy Routing Error: ", err);
       res.writeHead(502);
       res.end();
     }
