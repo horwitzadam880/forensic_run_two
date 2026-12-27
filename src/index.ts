@@ -140,7 +140,7 @@ const rootOutputDir = path.join(process.cwd(), "output");
   );
 
   console.log(
-    `HAR Integration proxy server tracking on loopback port: ${String(PROXY_PORT)}`,
+    `HAR Integration proxy server tracking on loopback port:  ${String(PROXY_PORT)}`,
   );
 
   const response$ = new ReplaySubject<APIResponse>();
