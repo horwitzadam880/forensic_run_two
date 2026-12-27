@@ -156,7 +156,7 @@ async function main() {
 
   const BROCK_FOOTAGE_URL = await getInput("\nEnter target URL: ");
 
-  console.log("BROCK_FOOTAGE_URL: ", BROCK_FOOTAGE_URL);
+  console.log("BROCK_FOOTAGE_URL:  ", BROCK_FOOTAGE_URL);
 
   //@eslint-disable-next-line
 
