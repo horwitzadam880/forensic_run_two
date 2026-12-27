@@ -23,7 +23,7 @@ RUN echo 'Acquire::https::snapshot.ubuntu.com::Verify-Peer "false";' > /etc/apt/
     && apt install -y ca-certificates \
     && rm /etc/apt/apt.conf.d/80snapshot-noverify \
     && apt clean && apt update \
-    && apt install -y curl gpg ffmpeg tcpdump bind9-dnsutils iproute2 python3
+    && apt install -y curl gpg ffmpeg tcpdump bind9-dnsutils iproute2 python3 jq
 
 # STEP 4: Install Immutable, Pinned Google Cloud CLI Tarball
 RUN curl -fsO https://storage.googleapis.com/cloud-sdk-release/google-cloud-cli-584.0.0-linux-x86_64.tar.gz \
@@ -44,6 +44,10 @@ RUN mkdir -m 700 -p ~/.gnupg \
     && cp -R /tmp/node-extract/lib/* /usr/local/lib/ \
     && cp -R /tmp/node-extract/share/* /usr/local/share/ \
     && cp -R /tmp/node-extract/include/* /usr/local/include/ 
+
+# Cosign
+RUN curl -fsSL "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign_3.1.7_amd64.deb" -o /tmp/cosign.deb
+    && dpkg -i /tmp/cosign.deb
 
 # STEP 4: Grant specific network tracking capabilities to the binary
 RUN setcap cap_net_raw,cap_net_admin=ep /usr/bin/tcpdump
